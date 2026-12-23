@@ -20,13 +20,34 @@ set(toolchainVersion 15_2_Rel1)
 set(picotoolVersion 2.3.1)
 set(picoVscode ${USERHOME}/.pico-sdk/cmake/pico-vscode.cmake)
 if (EXISTS ${picoVscode})
+    # Sets the following variables:
+    # - PICO_SDK_PATH
+    # - PICO_TOOLCHAIN_PATH
+    # - pioasm_DIR
+    # - picotool_DIR
     include(${picoVscode})
 endif()
 # ====================================================================================
+# PICO_PLATFORM can be inferred from PICO_BOARD if not explicitly set
 set(PICO_BOARD pico2_w CACHE STRING "Board type")
 
+# Use the next configuration if you want to build for the host platform (PC)
+# set(PICO_BOARD none CACHE STRING "Board type")
+# set(PICO_PLATFORM host CACHE STRING "Build platform")
+
+# Use fastest clock, if supported by the board
+set(PICO_USE_FASTEST_SUPPORTED_CLOCK TRUE)
+
 # Pull in Raspberry Pi Pico SDK (must be before project)
+# Sets PICO_PLATFORM based on PICO_BOARD,
+# specifically from the board header file from `pico_board_cmake_set` macro.
 include(pico_sdk_import.cmake)
+
+# Keep DWARF debug data out of Release ELF files; it does not reduce the flashed UF2 payload.
+set(PICO_DEBUG_INFO_IN_RELEASE OFF CACHE BOOL "Include debug info in release builds" FORCE)
+# Optimize Release code for size; disable C++ exceptions and RTTI when they are not used.
+set(CMAKE_C_FLAGS_RELEASE "-Os -DNDEBUG" CACHE STRING "Release C flags" FORCE)
+set(CMAKE_CXX_FLAGS_RELEASE "-Os -DNDEBUG -fno-exceptions -fno-rtti" CACHE STRING "Release C++ flags" FORCE)
 
 project(sample C CXX ASM)
 
@@ -41,6 +62,7 @@ pico_set_program_name(sample "sample")
 pico_set_program_version(sample "0.1")
 
 # Modify the below lines to enable/disable output over UART/USB
+# This allows to see output over USB
 pico_enable_stdio_uart(sample FALSE)
 pico_enable_stdio_usb(sample TRUE)
 
@@ -48,4 +70,5 @@ pico_enable_stdio_usb(sample TRUE)
 # pico_stdlib contains pico_runtime, hardware_gpio, hardware_uart and others
 target_link_libraries(sample pico_stdlib)
 
+# Produces .uf2, .hex, .bin, .map, .dis
 pico_add_extra_outputs(sample)

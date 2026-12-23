@@ -1,6 +1,8 @@
 
 # Pico 2 W
 
+Wireless version was released on 25 November 2024
+
 ## Specs
 
 - CPU: RP2350, 150 MHz, Dual-core Arm Cortex-M33 and Hazard3 RISC-V processor.
@@ -30,3 +32,14 @@
 - Use serial port rate 115200 bps in Serial Monitor tab to see the logs.
 - LED is connected to `CYW43_WL_GPIO_LED_PIN`.
 See https://github.com/raspberrypi/pico-examples/blob/master/pico_w/wifi/blink/picow_blink.c
+
+# Build
+
+- Command line
+
+    ```sh
+    cmake -G "Ninja Multi-Config" -S . -B build -DCMAKE_CONFIGURATION_TYPES="Debug;Release"
+    cmake --build build --config Release
+    ```
+
+- VS Code via `raspberry-pi.raspberry-pi-pico` extension.
