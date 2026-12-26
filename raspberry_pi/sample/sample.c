@@ -1,12 +1,12 @@
 #include <stdio.h>
 #include <pico/stdlib.h>
+#include <FreeRTOS.h>
+#include <task.h>
 
-int main()
+void vTaskCode(void *pvParameters)
 {
-    // Enable IO (USB) so we can print
-    stdio_init_all();
-
-    while (true) {
+    for (;;)
+    {
         printf("Size ptr: %zu\n", sizeof(int *));
         printf("Size int: %zu\n", sizeof(int));
         printf("Size short: %zu\n", sizeof(short));
@@ -16,6 +16,20 @@ int main()
         printf("Size long: %zu\n", sizeof(long));
         printf("Size long long: %zu\n", sizeof(long long));
         printf("Size long double: %zu\n", sizeof(long double));
-        sleep_ms(1000);
+        vTaskDelay(pdMS_TO_TICKS(1000));
     }
+}
+
+int main()
+{
+    stdio_init_all();
+
+    xTaskCreate( vTaskCode,
+        "NAME",
+        1024,
+        NULL,
+        1,
+        NULL );
+
+    vTaskStartScheduler();
 }

@@ -79,5 +79,10 @@ target_link_libraries(sample
     FreeRTOS-Kernel-Heap4
 )
 
+
+target_include_directories(sample PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}
+)
+
 # Produces .uf2, .hex, .bin, .map, .dis
 pico_add_extra_outputs(sample)
