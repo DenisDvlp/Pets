@@ -35,6 +35,13 @@ See https://github.com/raspberrypi/pico-examples/blob/master/pico_w/wifi/blink/p
 
 # Build
 
+The project depends on `FreeRTOS-Kernel` repo. Clone the repo and set its path to `FREERTOS_KERNEL_PATH` CMake variable.
+
+
+```sh
+gh repo clone FreeRTOS/FreeRTOS-Kernel -- --recurse-submodules
+```
+
 - Command line
 
     ```sh

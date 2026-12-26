@@ -51,6 +51,12 @@ set(CMAKE_CXX_FLAGS_RELEASE "-Os -DNDEBUG -fno-exceptions -fno-rtti" CACHE STRIN
 
 project(sample C CXX ASM)
 
+# FREERTOS: include FreeRTOS Kernel libraries
+# The importing of FreeRTOS Kernel shall be done prior the `pico_sdk_init` call
+# and before PICO_PLATFORM is set
+set(FREERTOS_KERNEL_PATH D:/WORK/Projects/FreeRTOS-Kernel)
+include(FreeRTOS_Kernel_import.cmake)
+
 # Initialise the Raspberry Pi Pico SDK
 pico_sdk_init()
 
@@ -68,7 +74,10 @@ pico_enable_stdio_usb(sample TRUE)
 
 # Add the standard library to the build
 # pico_stdlib contains pico_runtime, hardware_gpio, hardware_uart and others
-target_link_libraries(sample pico_stdlib)
+target_link_libraries(sample
+    pico_stdlib
+    FreeRTOS-Kernel-Heap4
+)
 
 # Produces .uf2, .hex, .bin, .map, .dis
 pico_add_extra_outputs(sample)
