@@ -51,6 +51,8 @@ set(CMAKE_CXX_FLAGS_RELEASE "-Os -DNDEBUG -fno-exceptions -fno-rtti" CACHE STRIN
 
 project(sample C CXX ASM)
 
+set(APP_NAME sample)
+
 # FREERTOS: include FreeRTOS Kernel libraries
 # The importing of FreeRTOS Kernel shall be done prior the `pico_sdk_init` call
 # and before PICO_PLATFORM is set
@@ -62,27 +64,37 @@ pico_sdk_init()
 
 # Add executable. Default name is the project name, version 0.1
 
-add_executable(sample sample.c)
+aux_source_directory(${CMAKE_CURRENT_SOURCE_DIR}/src SRC_LIST)
+add_executable(${APP_NAME} ${SRC_LIST})
 
-pico_set_program_name(sample "sample")
-pico_set_program_version(sample "0.1")
+pico_set_program_name(${APP_NAME} "${APP_NAME}")
+pico_set_program_version(${APP_NAME} "0.1")
 
 # Modify the below lines to enable/disable output over UART/USB
 # This allows to see output over USB
-pico_enable_stdio_uart(sample FALSE)
-pico_enable_stdio_usb(sample TRUE)
+pico_enable_stdio_uart(${APP_NAME} FALSE)
+pico_enable_stdio_usb(${APP_NAME} TRUE)
 
 # Add the standard library to the build
 # pico_stdlib contains pico_runtime, hardware_gpio, hardware_uart and others
-target_link_libraries(sample
+target_link_libraries(${APP_NAME}
     pico_stdlib
     FreeRTOS-Kernel-Heap4
 )
 
 
-target_include_directories(sample PRIVATE
+target_include_directories(${APP_NAME} PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}
+    ${CMAKE_CURRENT_LIST_DIR}/src
 )
 
 # Produces .uf2, .hex, .bin, .map, .dis
-pico_add_extra_outputs(sample)
+pico_add_extra_outputs(${APP_NAME})
+
+find_program(PICOTOOL_EXECUTABLE NAMES picotool HINTS "${picotool_DIR}")
+add_custom_target(flash
+    COMMAND "${PICOTOOL_EXECUTABLE}" load "$<TARGET_FILE:${APP_NAME}>" -fx
+    DEPENDS ${APP_NAME}
+    USES_TERMINAL
+    VERBATIM
+)

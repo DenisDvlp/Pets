@@ -33,22 +33,26 @@ See https://github.com/raspberrypi/pico-examples/blob/master/pico_w/wifi/blink/p
 
 # Build
 
-The project depends on `FreeRTOS-Kernel` repo. Clone the repo and set its path to `FREERTOS_KERNEL_PATH` CMake variable.
+1. The project depends on `FreeRTOS-Kernel` repo. Clone the repo and set its path to `FREERTOS_KERNEL_PATH` CMake variable.
 
+    ```sh
+    gh repo clone FreeRTOS/FreeRTOS-Kernel -- --recurse-submodules
+    ```
 
-```sh
-gh repo clone FreeRTOS/FreeRTOS-Kernel -- --recurse-submodules
-```
+2. Connect the board to PC. Hold down the `BOOTSEL` button and reset the board.
 
-- Command line
+3. Config and build the project then flash UF2 binary to the board
 
     ```sh
     cmake -G "Ninja Multi-Config" -S . -B build -DCMAKE_CONFIGURATION_TYPES="Debug;Release"
-    cmake --build build --config Release
+    cmake --build build --config Release --target flash
     ```
 
-- VS Code via `raspberry-pi.raspberry-pi-pico` extension.
+    To just build the project, do not specify the `flash` target. Then flash it separately.
 
-  1. To build the project and flash the binary Hold down the `BOOTSEL` button and reset the board.
-  2. Press `Run project` button in the sidebar of the extension.
-  3. Use serial port rate 115200 bps in Serial Monitor tab to see the logs.
+    ```sh
+    cmake --build build --config Release
+    cmake --build build --config Release --target flash
+    ```
+
+4. Use serial port rate 115200 bps in Serial Monitor tab to see the logs.

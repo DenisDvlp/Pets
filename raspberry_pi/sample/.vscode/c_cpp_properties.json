@@ -4,7 +4,8 @@
             "name": "Pico",
             "includePath": [
                 "${workspaceFolder}/**",
-                "${userHome}/.pico-sdk/sdk/2.3.1/**"
+                "${userHome}/.pico-sdk/sdk/2.3.1/**",
+                "D:/WORK/Projects/FreeRTOS-Kernel/**"
             ],
             "forcedInclude": [
                 "${workspaceFolder}/build/generated/pico_base/pico/config_autogen.h",
