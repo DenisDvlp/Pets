@@ -3,6 +3,8 @@
 #include <FreeRTOS.h>
 #include <task.h>
 
+#include "Display.hpp"
+
 void task1(void *pvParameters)
 {
     while(true)
@@ -27,6 +29,9 @@ TaskHandle_t task2Handle;
 int main()
 {
     stdio_init_all();
+
+    Display d;
+    d.init();
 
     xTaskCreate(task1,
         "Task 1",

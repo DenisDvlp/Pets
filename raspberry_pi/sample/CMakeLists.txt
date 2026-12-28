@@ -79,6 +79,8 @@ pico_enable_stdio_usb(${APP_NAME} TRUE)
 # pico_stdlib contains pico_runtime, hardware_gpio, hardware_uart and others
 target_link_libraries(${APP_NAME}
     pico_stdlib
+    hardware_spi
+    hardware_pwm
     FreeRTOS-Kernel-Heap4
 )
 
