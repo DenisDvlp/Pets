@@ -4,3 +4,4 @@
 *.png   binary
 *.exe  binary
 *.dll  binary
+*.bmp  binary
