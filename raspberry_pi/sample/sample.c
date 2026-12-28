@@ -3,33 +3,44 @@
 #include <FreeRTOS.h>
 #include <task.h>
 
-void vTaskCode(void *pvParameters)
+void task1(void *pvParameters)
 {
-    for (;;)
+    while(true)
     {
-        printf("Size ptr: %zu\n", sizeof(int *));
-        printf("Size int: %zu\n", sizeof(int));
-        printf("Size short: %zu\n", sizeof(short));
-        printf("Size char: %zu\n", sizeof(char));
-        printf("Size float: %zu\n", sizeof(float));
-        printf("Size double: %zu\n", sizeof(double));
-        printf("Size long: %zu\n", sizeof(long));
-        printf("Size long long: %zu\n", sizeof(long long));
-        printf("Size long double: %zu\n", sizeof(long double));
+        printf("Task 1\n");
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }
+
+void task2(void *pvParameters)
+{
+    while(true)
+    {
+        printf("Task 2\n");
+        vTaskDelay(pdMS_TO_TICKS(500));
+    }
+}
+
+TaskHandle_t task1Handle;
+TaskHandle_t task2Handle;
 
 int main()
 {
     stdio_init_all();
 
-    xTaskCreate( vTaskCode,
-        "NAME",
+    xTaskCreate(task1,
+        "Task 1",
         1024,
         NULL,
-        1,
-        NULL );
+        0,
+        &task1Handle);
+
+    xTaskCreate(task2,
+        "Task 2",
+        1024,
+        NULL,
+        0,
+        &task2Handle);
 
     vTaskStartScheduler();
 }

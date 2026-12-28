@@ -28,8 +28,6 @@ Wireless version was released on 25 November 2024
 
 ## Tips
 
-- To build the project and flash the binary Hold down the `BOOTSEL` button and reset the board. Press `Run project` button in the sidebar of the extension.
-- Use serial port rate 115200 bps in Serial Monitor tab to see the logs.
 - LED is connected to `CYW43_WL_GPIO_LED_PIN`.
 See https://github.com/raspberrypi/pico-examples/blob/master/pico_w/wifi/blink/picow_blink.c
 
@@ -50,3 +48,7 @@ gh repo clone FreeRTOS/FreeRTOS-Kernel -- --recurse-submodules
     ```
 
 - VS Code via `raspberry-pi.raspberry-pi-pico` extension.
+
+  1. To build the project and flash the binary Hold down the `BOOTSEL` button and reset the board.
+  2. Press `Run project` button in the sidebar of the extension.
+  3. Use serial port rate 115200 bps in Serial Monitor tab to see the logs.
