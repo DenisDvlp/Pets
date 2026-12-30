@@ -12,8 +12,8 @@ public:
   static constexpr int HEIGHT = displayHeight;
 private:
   static constexpr int BITS_IN_BYTE = 8;
-  static constexpr int NUM_PAGE = HEIGHT / BITS_IN_BYTE;
-  static constexpr int BUF_SIZE = WIDTH * HEIGHT / BITS_IN_BYTE;
+  static constexpr int BITS_PER_PIXEL = 18;
+  static constexpr int BUF_SIZE = WIDTH * HEIGHT * BITS_PER_PIXEL / BITS_IN_BYTE;
 
   std::uint8_t buffer[BUF_SIZE];
 public:
@@ -21,5 +21,6 @@ public:
   void init() const;
   void hardware_reset() const;
   void set_brightness(float brightness) const;
+  void status() const;
   void update() const;
 };

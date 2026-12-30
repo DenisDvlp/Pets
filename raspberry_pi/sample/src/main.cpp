@@ -5,11 +5,15 @@
 
 #include "Display.hpp"
 
+Display d;
+
 void task1(void *pvParameters)
 {
+    d.init();
+
     while(true)
     {
-        printf("Task 1\n");
+        d.status();
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }
@@ -29,9 +33,6 @@ TaskHandle_t task2Handle;
 int main()
 {
     stdio_init_all();
-
-    Display d;
-    d.init();
 
     xTaskCreate(task1,
         "Task 1",
