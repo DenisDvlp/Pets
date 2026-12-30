@@ -22,15 +22,15 @@
 #define LCD_2_8				0x52
 #define LCD_3_5				0x00
 
-#define	COLOR				uint16_t		//The variable type of the color (unsigned short) 
-#define	POINT				uint16_t		//The type of coordinate (unsigned short) 
-#define	LENGTH				uint16_t		//The type of coordinate (unsigned short) 
+#define	COLOR				uint16_t		//The variable type of the color (unsigned short)
+#define	POINT				uint16_t		//The type of coordinate (unsigned short)
+#define	LENGTH				uint16_t		//The type of coordinate (unsigned short)
 
 /********************************************************************************
 function:
 		Define the full screen height length of the display
 ********************************************************************************/
-#define LCD_X_MAXPIXEL  480  //LCD width maximum memory 
+#define LCD_X_MAXPIXEL  480  //LCD width maximum memory
 #define LCD_Y_MAXPIXEL  320 //LCD height maximum memory
 #define LCD_X	 0
 #define LCD_Y	 0
@@ -74,6 +74,10 @@ typedef struct {
 function:
 			Macro definition variable name
 ********************************************************************************/
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 void LCD_Init(LCD_SCAN_DIR LCD_ScanDir, uint16_t LCD_BLval);
 void LCD_SetGramScanWay(LCD_SCAN_DIR Scan_dir);
 
@@ -88,9 +92,8 @@ void LCD_SetArealColor(POINT Xstart, POINT Ystart, POINT Xend, POINT Yend,COLOR 
 void LCD_Clear(COLOR  Color);
 uint8_t LCD_Read_Id(void);
 void LCD_SetBackLight(uint16_t value);
+
+#ifdef __cplusplus
+}
 #endif
-
-
-
-
-
+#endif

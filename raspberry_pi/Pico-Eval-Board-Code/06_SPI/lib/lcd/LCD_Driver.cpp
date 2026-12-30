@@ -14,6 +14,8 @@
 
 /**************************Intermediate driver layer**************************/
 #include "LCD_Driver.h"
+#include <cstdint>
+#include <initializer_list>
 
 LCD_DIS sLCD_DIS;
 uint8_t id;
@@ -31,7 +33,7 @@ static void LCD_Reset(void)
     Driver_Delay_ms(500);
 }
 void PWM_SetValue(uint16_t duty)
-{	
+{
 	uint slice_num = pwm_gpio_to_slice_num(LCD_BKL_PIN);
 	pwm_set_wrap(slice_num, 10000);
 	pwm_set_chan_level(slice_num, PWM_CHAN_B, duty*10);
@@ -67,7 +69,7 @@ void LCD_WriteData(uint16_t Data)
 		SPI4W_Write_Byte(Data & 0XFF);
 		DEV_Digital_Write(LCD_CS_PIN,1);
 	}
-    
+
 }
 
 /*******************************************************************************
@@ -86,126 +88,116 @@ static void LCD_Write_AllData(uint16_t Data, uint32_t DataLen)
 	DEV_Digital_Write(LCD_CS_PIN,1);
 }
 
+constexpr int PIN_DC = 8;
+constexpr int PIN_CS = 9;
+
+static void command(std::uint8_t cmd) {
+	gpio_put(PIN_CS, false); // Select the display
+  gpio_put(PIN_DC, false); // set command flag, false - command mode
+  spi_write_blocking(SPI_PORT, &cmd, 1);
+	gpio_put(PIN_CS, true); // Deselect the display
+}
+
+// Each data element should consist of two bytes - MSB and LSB.
+// The display controller requires data to be sent in this format for proper interpretation.
+static void command(std::uint8_t cmd, std::initializer_list<std::uint8_t> data) {
+  command(cmd);
+  gpio_put(PIN_CS, false); // Select the display
+  gpio_put(PIN_DC, true); // set data flag, true - data mode
+  spi_write_blocking(SPI_PORT, data.begin(), data.size());
+  gpio_put(PIN_CS, true); // Deselect the display
+}
+
 /*******************************************************************************
 function:
 		Common register initialization
 *******************************************************************************/
 static void LCD_InitReg(void)
 {
-	id = LCD_Read_Id();
-	if(LCD_2_8 == id){
-		LCD_WriteReg(0x11);
-		Driver_Delay_ms(100);
-		LCD_WriteReg(0x36);
-		LCD_WriteData(0x00);
-		LCD_WriteReg(0x3a);
-		LCD_WriteData(0x55);
-		LCD_WriteReg(0xb2);
-		LCD_WriteData(0x0c);
-		LCD_WriteData(0x0c);
-		LCD_WriteData(0x00);
-		LCD_WriteData(0x33);
-		LCD_WriteData(0x33);
-		LCD_WriteReg(0xb7);
-		LCD_WriteData(0x35);
-		LCD_WriteReg(0xbb);
-		LCD_WriteData(0x28);
-		LCD_WriteReg(0xc0);
-		LCD_WriteData(0x3c);
-		LCD_WriteReg(0xc2);
-		LCD_WriteData(0x01);
-		LCD_WriteReg(0xc3);
-		LCD_WriteData(0x0b);
-		LCD_WriteReg(0xc4);
-		LCD_WriteData(0x20);
-		LCD_WriteReg(0xc6);
-		LCD_WriteData(0x0f);
-		LCD_WriteReg(0xD0);
-		LCD_WriteData(0xa4);
-		LCD_WriteData(0xa1);
-		LCD_WriteReg(0xe0);
-		LCD_WriteData(0xd0);
-		LCD_WriteData(0x01);
-		LCD_WriteData(0x08);
-		LCD_WriteData(0x0f);
-		LCD_WriteData(0x11);
-		LCD_WriteData(0x2a);
-		LCD_WriteData(0x36);
-		LCD_WriteData(0x55);
-		LCD_WriteData(0x44);
-		LCD_WriteData(0x3a);
-		LCD_WriteData(0x0b);
-		LCD_WriteData(0x06);
-		LCD_WriteData(0x11);
-		LCD_WriteData(0x20);
-		LCD_WriteReg(0xe1);
-		LCD_WriteData(0xd0);
-		LCD_WriteData(0x02);
-		LCD_WriteData(0x07);
-		LCD_WriteData(0x0a);
-		LCD_WriteData(0x0b);
-		LCD_WriteData(0x18);
-		LCD_WriteData(0x34);
-		LCD_WriteData(0x43);
-		LCD_WriteData(0x4a);
-		LCD_WriteData(0x2b);
-		LCD_WriteData(0x1b);
-		LCD_WriteData(0x1c);
-		LCD_WriteData(0x22);
-		LCD_WriteData(0x1f);
-		LCD_WriteReg(0x55);
-		LCD_WriteData(0xB0);
-		LCD_WriteReg(0x29);
-	}else{
-		LCD_WriteReg(0x21);
-		LCD_WriteReg(0xC2);	//Normal mode, increase can change the display quality, while increasing power consumption
-		LCD_WriteData(0x33);
-		LCD_WriteReg(0XC5);
-		LCD_WriteData(0x00);
-		LCD_WriteData(0x1e);//VCM_REG[7:0]. <=0X80.
-		LCD_WriteData(0x80);
-		LCD_WriteReg(0xB1);//Sets the frame frequency of full color normal mode
-		LCD_WriteData(0xB0);//0XB0 =70HZ, <=0XB0.0xA0=62HZ
-		LCD_WriteReg(0x36);
-		LCD_WriteData(0x28); //2 DOT FRAME MODE,F<=70HZ.
-		LCD_WriteReg(0XE0);
-		LCD_WriteData(0x0);
-		LCD_WriteData(0x13);
-		LCD_WriteData(0x18);
-		LCD_WriteData(0x04);
-		LCD_WriteData(0x0F);
-		LCD_WriteData(0x06);
-		LCD_WriteData(0x3a);
-		LCD_WriteData(0x56);
-		LCD_WriteData(0x4d);
-		LCD_WriteData(0x03);
-		LCD_WriteData(0x0a);
-		LCD_WriteData(0x06);
-		LCD_WriteData(0x30);
-		LCD_WriteData(0x3e);
-		LCD_WriteData(0x0f);		
-		LCD_WriteReg(0XE1);
-		LCD_WriteData(0x0);
-		LCD_WriteData(0x13);
-		LCD_WriteData(0x18);
-		LCD_WriteData(0x01);
-		LCD_WriteData(0x11);
-		LCD_WriteData(0x06);
-		LCD_WriteData(0x38);
-		LCD_WriteData(0x34);
-		LCD_WriteData(0x4d);
-		LCD_WriteData(0x06);
-		LCD_WriteData(0x0d);
-		LCD_WriteData(0x0b);
-		LCD_WriteData(0x31);
-		LCD_WriteData(0x37);
-		LCD_WriteData(0x0f);
-		LCD_WriteReg(0X3A);	//Set Interface Pixel Format
-		LCD_WriteData(0x55);
-		LCD_WriteReg(0x11);//sleep out
-		Driver_Delay_ms(120);
-		LCD_WriteReg(0x29);//Turn on the LCD display
-	}
+  // Configure registers
+
+  // INVON: включить инверсию содержания рамбуфера (ILI9488)
+  command(0x21);
+
+  // Настройка режима нормального питания контроллера
+  command(0xC2, {
+    0, 0x33, // Параметры источников напряжения для нормального режима
+  });
+
+  // VCOM: настройка общего смещения напряжений матрицы
+  command(0xC5, {
+    0, 0x00, // Младшая настройка VCOM для контроля DC-сдвига
+    0, 0x1E, // Основной параметр напряжения VCM в последовательности панели
+    0, 0x80, // Дополнительный параметр контроля VCM-регистра
+    0, 0x00, // NV memory programmed value
+  });
+
+  // Настройка частоты кадров в normal mode
+  command(0xB1, {
+    0, 0xB0, // 0xB0 = частота около 70 Гц, меньшее значение уменьшает частоту
+  });
+
+  // MADCTL: выбор порядка битов и направления записи рамбуфера
+  command(0x36, {
+    0, 0x28, // Для ILI9488: режим обмена осей и вертикальное расположение
+  });
+
+
+  // Позитивная секция 15-параметров коррекции гаммы ILI9488
+  command(0xE0, {
+    0, 0x00,
+    0, 0x13,
+    0, 0x18,
+    0, 0x04,
+    0, 0x0F,
+    0, 0x06,
+    0, 0x3A,
+    0, 0x56,
+    0, 0x4D,
+    0, 0x03,
+    0, 0x0A,
+    0, 0x06,
+    0, 0x30,
+    0, 0x3E,
+    0, 0x0F,
+  });
+
+  // Негативная секция 15-параметров коррекции гаммы ILI9488
+  command(0xE1, {
+    0, 0x00,
+    0, 0x13,
+    0, 0x18,
+    0, 0x01,
+    0, 0x11,
+    0, 0x06,
+    0, 0x38,
+    0, 0x34,
+    0, 0x4D,
+    0, 0x06,
+    0, 0x0D,
+    0, 0x0B,
+    0, 0x31,
+    0, 0x37,
+    0, 0x0F,
+  });
+
+  command(0x3A, {
+    0, 0x55, // 18 bits/pixel: RGB565
+  });
+
+  // Sleep OUT mode (exit power saving mode)
+  // It is necessary to wait 120msec after sending Sleep Out command (when in Sleep In
+  // Mode) before Sleep In command can be sent.
+  command(0x11);
+
+  // Требуемая пауза контроллера перед отправкой следующей команды
+  sleep_ms(120);
+
+  // Display OFF (turn off backlight)
+  // command(0x28);
+
+  // Display ON (turn on backlight)
+  command(0x29);
 }
 
 /********************************************************************************
@@ -231,11 +223,11 @@ void LCD_SetGramScanWay(LCD_SCAN_DIR Scan_dir)
 				// /* Memory access control: MY = 0, MX = 0, MV = 0, ML = 1 RGB = 0 MH = 0 NN = 0 NN = 0*/
 				// MemoryAccessReg_Data = 0x10;
 				// break;
-			// case R2L_U2D: 
+			// case R2L_U2D:
 				// /* Memory access control: MY = 0, MX = 0, MV = 0, ML = 0 RGB = 0 MH = 1 NN = 0 NN = 0*/
 				// MemoryAccessReg_Data = 0x04;
 				// break;
-			// case R2L_D2U: 
+			// case R2L_D2U:
 				// /* Memory access control: MY = 0, MX = 0, MV = 0, ML = 1 RGB = 0 MH = 1 NN = 0 NN = 0*/
 				// MemoryAccessReg_Data = 0x14;
 				// break;
@@ -269,7 +261,7 @@ void LCD_SetGramScanWay(LCD_SCAN_DIR Scan_dir)
 
 		sLCD_DIS.LCD_Dis_Column	= LCD_2_8_WIDTH ;
 		sLCD_DIS.LCD_Dis_Page =  LCD_2_8_HEIGHT;
-		
+
 		LCD_WriteReg(0x36);
 		// LCD_WriteData(MemoryAccessReg_Data);
 		LCD_WriteData(0x00);
@@ -289,13 +281,13 @@ void LCD_SetGramScanWay(LCD_SCAN_DIR Scan_dir)
 			MemoryAccessReg_Data = 0x08;
 			DisFunReg_Data = 0x62;
 			break;
-		case R2L_U2D: 
+		case R2L_U2D:
 			/* Memory access control: MY = 0, MX = 0, MV = 0, ML = 0 */
 			/* Display Function control: NN = 0, GS = 0, SS = 0, SM = 0	*/
 			MemoryAccessReg_Data = 0x08;
 			DisFunReg_Data = 0x02;
 			break;
-		case R2L_D2U: 
+		case R2L_D2U:
 			/* Memory access control: MY = 0, MX = 0, MV = 0, ML = 0 */
 			/* Display Function control: NN = 0, GS = 1, SS = 0, SM = 0	*/
 			MemoryAccessReg_Data = 0x08;
@@ -356,15 +348,15 @@ function:
 ********************************************************************************/
 void LCD_Init(LCD_SCAN_DIR LCD_ScanDir, uint16_t LCD_BLval)
 {
-    
+
     LCD_Reset();//Hardware reset
 
     LCD_InitReg();//Set the initialization register
-	
+
 	if(LCD_BLval > 1000)
 		LCD_BLval = 1000;
 	LCD_SetBackLight(LCD_BLval);
-	
+
 	LCD_SetGramScanWay(LCD_ScanDir);//Set the display scan and color transfer modes
 	Driver_Delay_ms(200);
 }
@@ -378,7 +370,7 @@ parameter:
 	Yend    :   Y direction end coordinates
 ********************************************************************************/
 void LCD_SetWindow(POINT Xstart, POINT Ystart,	POINT Xend, POINT Yend)
-{	
+{
 
 	//set the X coordinates
 	LCD_WriteReg(0x2A);

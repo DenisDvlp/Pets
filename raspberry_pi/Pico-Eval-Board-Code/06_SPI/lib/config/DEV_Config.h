@@ -3,7 +3,7 @@
 * | Author      :   Waveshare team
 * | Function    :	GPIO Function
 * | Info        :
-*   Provide the hardware underlying interface	 
+*   Provide the hardware underlying interface
 *----------------
 * |	This version:   V1.0
 * | Date        :   2018-01-11
@@ -22,7 +22,7 @@
 #define UWORD   uint16_t
 #define UDOUBLE uint32_t
 
-#define LCD_RST_PIN		15	
+#define LCD_RST_PIN		15
 #define LCD_DC_PIN		8
 #define LCD_CS_PIN		9
 #define LCD_CLK_PIN		10
@@ -34,8 +34,12 @@
 #define SD_CS_PIN		22
 
 #define SPI_PORT		spi1
-#define  MAX_BMP_FILES  25 
+#define  MAX_BMP_FILES  25
 /*------------------------------------------------------------------------------------------------------*/
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 void DEV_Digital_Write(UWORD Pin, UBYTE Value);
 UBYTE DEV_Digital_Read(UWORD Pin);
@@ -49,5 +53,9 @@ uint8_t SPI4W_Read_Byte(uint8_t value);
 
 void Driver_Delay_ms(uint32_t xms);
 void Driver_Delay_us(uint32_t xus);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
