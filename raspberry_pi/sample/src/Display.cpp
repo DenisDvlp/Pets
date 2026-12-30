@@ -21,35 +21,38 @@ constexpr int SPI_PIN_MISO = 12;
 constexpr int PIN_BACKLIGHT = 13;
 constexpr int PIN_RESET = 15;
 
-
-inline static void command(std::uint8_t cmd) {
+static void command(std::uint8_t cmd) {
+	gpio_put(PIN_CS, false); // Select the display
   gpio_put(PIN_DC, false); // set command flag, false - command mode
   spi_write_blocking(SPI_PORT, &cmd, 1);
+	gpio_put(PIN_CS, true); // Deselect the display
 }
 
 // Each data element should consist of two bytes - MSB and LSB.
 // The display controller requires data to be sent in this format for proper interpretation.
-inline static void command(std::uint8_t cmd, std::initializer_list<std::uint8_t> data) {
+static void command(std::uint8_t cmd, std::initializer_list<std::uint8_t> data) {
   command(cmd);
+  gpio_put(PIN_CS, false); // Select the display
   gpio_put(PIN_DC, true); // set data flag, true - data mode
   spi_write_blocking(SPI_PORT, data.begin(), data.size());
+  gpio_put(PIN_CS, true); // Deselect the display
 }
 
 Display::Display() {}
 
 void Display::hardware_reset() const {
 	gpio_put(PIN_RESET, true);
-  sleep_ms(500);
+  sleep_ms(5);
 	gpio_put(PIN_RESET, false);
-  sleep_ms(500);
+  sleep_ms(20);
 	gpio_put(PIN_RESET, true);
-  sleep_ms(500);
+  sleep_ms(150);
 }
 
 void Display::init() const {
   // Initialize pins
 
-  spi_init(SPI_PORT, 1000000); // 1 MHz
+  spi_init(SPI_PORT, 5000000); // 1 MHz
 
   gpio_init(PIN_DC);
   gpio_init(PIN_CS);
@@ -70,71 +73,69 @@ void Display::init() const {
 
   // Configure registers
 
-	gpio_put(PIN_CS, false); // Select the display
-
   // INVON: включить инверсию содержания рамбуфера (ILI9488)
   command(0x21);
 
   // Настройка режима нормального питания контроллера
   command(0xC2, {
-    0x33, // Параметры источников напряжения для нормального режима
+    0, 0x33, // Параметры источников напряжения для нормального режима
   });
 
   // VCOM: настройка общего смещения напряжений матрицы
   command(0xC5, {
-    0x00, // Младшая настройка VCOM для контроля DC-сдвига
-    0x1E, // Основной параметр напряжения VCM в последовательности панели
-    0x80, // Дополнительный параметр контроля VCM-регистра
-    0x00, // NV memory programmed value
+    0, 0x00, // Младшая настройка VCOM для контроля DC-сдвига
+    0, 0x1E, // Основной параметр напряжения VCM в последовательности панели
+    0, 0x80, // Дополнительный параметр контроля VCM-регистра
+    0, 0x00, // NV memory programmed value
   });
 
   // Настройка частоты кадров в normal mode
   command(0xB1, {
-    0xB0, // 0xB0 = частота около 70 Гц, меньшее значение уменьшает частоту
-    0x00, // RTNA [4:0]
+    0, 0xB0, // 0xB0 = частота около 70 Гц, меньшее значение уменьшает частоту
   });
 
   // MADCTL: выбор порядка битов и направления записи рамбуфера
   command(0x36, {
-    0x28, // Для ILI9488: режим обмена осей и вертикальное расположение
+    0, 0x28, // Для ILI9488: режим обмена осей и вертикальное расположение
   });
+
 
   // Позитивная секция 15-параметров коррекции гаммы ILI9488
   command(0xE0, {
-    0x00,
-    0x13,
-    0x18,
-    0x04,
-    0x0F,
-    0x06,
-    0x3A,
-    0x56,
-    0x4D,
-    0x03,
-    0x0A,
-    0x06,
-    0x30,
-    0x3E,
-    0x0F,
+    0, 0x00,
+    0, 0x13,
+    0, 0x18,
+    0, 0x04,
+    0, 0x0F,
+    0, 0x06,
+    0, 0x3A,
+    0, 0x56,
+    0, 0x4D,
+    0, 0x03,
+    0, 0x0A,
+    0, 0x06,
+    0, 0x30,
+    0, 0x3E,
+    0, 0x0F,
   });
 
   // Негативная секция 15-параметров коррекции гаммы ILI9488
   command(0xE1, {
-    0x00,
-    0x13,
-    0x18,
-    0x01,
-    0x11,
-    0x06,
-    0x38,
-    0x34,
-    0x4D,
-    0x06,
-    0x0D,
-    0x0B,
-    0x31,
-    0x37,
-    0x0F,
+    0, 0x00,
+    0, 0x13,
+    0, 0x18,
+    0, 0x01,
+    0, 0x11,
+    0, 0x06,
+    0, 0x38,
+    0, 0x34,
+    0, 0x4D,
+    0, 0x06,
+    0, 0x0D,
+    0, 0x0B,
+    0, 0x31,
+    0, 0x37,
+    0, 0x0F,
   });
 
   // Interface Pixel Format
@@ -153,7 +154,7 @@ void Display::init() const {
   // Tha means it only supports DBI Type C interface: 8/16/18 bits per pixel
   //
   command(0x3A, {
-    0x55, // 18 bits/pixel: RGB565
+    0, 0x55, // 18 bits/pixel: RGB565
   });
 
   // Sleep IN mode (enter power saving mode)
@@ -167,7 +168,7 @@ void Display::init() const {
   command(0x11);
 
   // Требуемая пауза контроллера перед отправкой следующей команды
-  sleep_ms(120);
+  sleep_ms(5);
 
   // Display OFF (turn off backlight)
   // command(0x28);
@@ -181,20 +182,9 @@ void Display::init() const {
   // Set the read / write scan direction of the frame memory
   command(0xB6, {
     0x00,
-    0x22,
+    0x62,
     0x00,
   });
-
-  // MADCTL: выбор порядка битов и направления записи рамбуфера
-  command(0x36, {
-    0x08, // Для ILI9488: режим обмена осей и вертикальное расположение
-  });
-
-	gpio_put(PIN_CS, true); // Deselect the display
-
-  // Требуемая пауза контроллера после изменения яркости подсветки
-  sleep_ms(200);
-
 }
 
 void Display::set_brightness(float brightness) const {
@@ -304,25 +294,20 @@ void ili9488_print_rddst(const ili9488_rddst_t& s) {
 
 void Display::status() const {
 
+  command(0xDC);
+
 	gpio_put(PIN_CS, false); // Select the display
-
-  gpio_put(PIN_DC, false); // set command flag, false - command mode
-  uint8_t cmd_id = 0xDC;
-	spi_write_blocking(SPI_PORT, &cmd_id, 1);
-
   gpio_put(PIN_DC, true); // set command flag, true - data mode
   uint8_t id[2] = {0};
 	spi_read_blocking(SPI_PORT, 0, id, 2);
+	gpio_put(PIN_CS, true); // Deselect the display
 
-  gpio_put(PIN_DC, false); // set command flag, false - command mode
-  uint8_t cmd = 0x09;
-  spi_write_blocking(SPI_PORT, &cmd, 1);
+  command(0x09);
 
+	gpio_put(PIN_CS, false); // Select the display
   //gpio_put(PIN_DC, true); // set command flag, true - data mode
   uint8_t p[5] = {0};
   spi_read_blocking(SPI_PORT, 0, p, 5);
-
-
 	gpio_put(PIN_CS, true); // Deselect the display
 
   printf("id: 0x%08lX\n", (unsigned long)id[0]);
