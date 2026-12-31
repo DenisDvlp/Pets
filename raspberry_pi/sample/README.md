@@ -39,9 +39,12 @@ See https://github.com/raspberrypi/pico-examples/blob/master/pico_w/wifi/blink/p
     gh repo clone FreeRTOS/FreeRTOS-Kernel -- --recurse-submodules
     ```
 
-2. Connect the board to PC. Hold down the `BOOTSEL` button and reset the board.
+2. Connect the board to the PC.
 
-3. Config and build the project then flash UF2 binary to the board
+3. This step might be optional. Try it when the flashing step hasn't worked for you.
+   Hold down the `BOOTSEL` button and reset the board.
+
+4. Config and build the project then flash UF2 binary to the board
 
     ```sh
     cmake -G "Ninja Multi-Config" -S . -B build -DCMAKE_CONFIGURATION_TYPES="Debug;Release"
@@ -55,4 +58,4 @@ See https://github.com/raspberrypi/pico-examples/blob/master/pico_w/wifi/blink/p
     cmake --build build --config Release --target flash
     ```
 
-4. Use serial port rate 115200 bps in Serial Monitor tab to see the logs.
+5. Use serial port rate 115200 bps in "Serial Monitor" extension tab (ms-vscode.vscode-serial-monitor) to see the logs.

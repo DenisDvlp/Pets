@@ -90,7 +90,6 @@ void LCD_SetColor(COLOR Color ,POINT Xpoint, POINT Ypoint);
 void LCD_SetPointlColor(POINT Xpoint, POINT Ypoint, COLOR Color);
 void LCD_SetArealColor(POINT Xstart, POINT Ystart, POINT Xend, POINT Yend,COLOR  Color);
 void LCD_Clear(COLOR  Color);
-uint8_t LCD_Read_Id(void);
 void LCD_SetBackLight(uint16_t value);
 
 #ifdef __cplusplus

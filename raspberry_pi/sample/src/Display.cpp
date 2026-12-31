@@ -21,6 +21,13 @@ constexpr int SPI_PIN_MISO = 12;
 constexpr int PIN_BACKLIGHT = 13;
 constexpr int PIN_RESET = 15;
 
+// Very important note about sending data to the display:.
+// The display is connected to the board via 16-bit parallel interface internally, but we communicate using SPI.
+// The board sends data when the CS pin is HIGH.
+// This means that the CS shall be HIGH after each command or command with parameters.
+// Command parameters shall be send as 16 bits (two bytes per parameter).
+// However it is not strict if there is only one parameter required.
+
 static void command(std::uint8_t cmd) {
 	gpio_put(PIN_CS, false); // Select the display
   gpio_put(PIN_DC, false); // set command flag, false - command mode
@@ -28,14 +35,42 @@ static void command(std::uint8_t cmd) {
 	gpio_put(PIN_CS, true); // Deselect the display
 }
 
-// Each data element should consist of two bytes - MSB and LSB.
-// The display controller requires data to be sent in this format for proper interpretation.
-static void command(std::uint8_t cmd, std::initializer_list<std::uint8_t> data) {
+static void command_write(std::uint8_t cmd, std::initializer_list<std::uint8_t> data) {
+  command(cmd);
+  gpio_put(PIN_DC, true); // set data flag, true - data mode
+  for (auto it = data.begin(); it != data.end(); it += 2) {
+    gpio_put(PIN_CS, false); // Select the display
+    spi_write_blocking(SPI_PORT, &*it, 1);
+    spi_write_blocking(SPI_PORT, &*(it + 1), 1);
+    gpio_put(PIN_CS, true); // Deselect the display
+  }
+}
+
+// BIG question: why command_write requires CS pin to be HIGH every time, but command_write_all does not?
+static void command_write_all(std::uint8_t cmd, std::uint16_t data, std::size_t size) {
+  command(cmd);
+  gpio_put(PIN_DC, true); // set data flag, true - data mode
+  gpio_put(PIN_CS, false); // Select the display
+  for (std::size_t i = 0; i < size; ++i) {
+    std::uint8_t msb = (data >> 8) & 0xFF;
+    std::uint8_t lsb = data & 0xFF;
+    spi_write_blocking(SPI_PORT, &msb, 1);
+    spi_write_blocking(SPI_PORT, &lsb, 1);
+  }
+  gpio_put(PIN_CS, true); // Deselect the display
+}
+
+static void command_read(std::uint8_t cmd, std::uint8_t* data, std::size_t size) {
   command(cmd);
   gpio_put(PIN_CS, false); // Select the display
   gpio_put(PIN_DC, true); // set data flag, true - data mode
-  spi_write_blocking(SPI_PORT, data.begin(), data.size());
+  spi_read_blocking(SPI_PORT, 0, data, size);
   gpio_put(PIN_CS, true); // Deselect the display
+}
+
+template<std::size_t N>
+static void command_read(std::uint8_t cmd, std::uint8_t (&data)[N]) {
+  command_read(cmd, data, N);
 }
 
 Display::Display() {}
@@ -77,12 +112,12 @@ void Display::init() const {
   command(0x21);
 
   // Настройка режима нормального питания контроллера
-  command(0xC2, {
+  command_write(0xC2, {
     0, 0x33, // Параметры источников напряжения для нормального режима
   });
 
   // VCOM: настройка общего смещения напряжений матрицы
-  command(0xC5, {
+  command_write(0xC5, {
     0, 0x00, // Младшая настройка VCOM для контроля DC-сдвига
     0, 0x1E, // Основной параметр напряжения VCM в последовательности панели
     0, 0x80, // Дополнительный параметр контроля VCM-регистра
@@ -90,18 +125,18 @@ void Display::init() const {
   });
 
   // Настройка частоты кадров в normal mode
-  command(0xB1, {
+  command_write(0xB1, {
     0, 0xB0, // 0xB0 = частота около 70 Гц, меньшее значение уменьшает частоту
   });
 
   // MADCTL: выбор порядка битов и направления записи рамбуфера
-  command(0x36, {
+  command_write(0x36, {
     0, 0x28, // Для ILI9488: режим обмена осей и вертикальное расположение
   });
 
 
   // Позитивная секция 15-параметров коррекции гаммы ILI9488
-  command(0xE0, {
+  command_write(0xE0, {
     0, 0x00,
     0, 0x13,
     0, 0x18,
@@ -120,7 +155,7 @@ void Display::init() const {
   });
 
   // Негативная секция 15-параметров коррекции гаммы ILI9488
-  command(0xE1, {
+  command_write(0xE1, {
     0, 0x00,
     0, 0x13,
     0, 0x18,
@@ -153,7 +188,7 @@ void Display::init() const {
   // Note: This exact display uses hardware pins IM (1,1,1)
   // Tha means it only supports DBI Type C interface: 8/16/18 bits per pixel
   //
-  command(0x3A, {
+  command_write(0x3A, {
     0, 0x55, // 18 bits/pixel: RGB565
   });
 
@@ -180,10 +215,9 @@ void Display::init() const {
   set_brightness(1.0f);
 
   // Set the read / write scan direction of the frame memory
-  command(0xB6, {
-    0x00,
-    0x62,
-    0x00,
+  command_write(0xB6, {
+    0, 0x0,
+    0, 0x62,
   });
 }
 
@@ -196,119 +230,14 @@ void Display::set_brightness(float brightness) const {
   pwm_set_enabled(slice_num, true);
 }
 
-#include <stdint.h>
 #include <stdio.h>
 
-typedef struct {
-    uint32_t raw;                     /* Полное 32-битное слово D[31:0] */
-
-    uint8_t  booster_voltage_on;      /* D31: 0 = OFF, 1 = ON */
-    uint8_t  row_addr_order;          /* D30: 0 = Top->Bottom, 1 = Bottom->Top */
-    uint8_t  col_addr_order;          /* D29: 0 = Left->Right, 1 = Right->Left */
-    uint8_t  row_col_exchange;        /* D28: 0 = Normal, 1 = Reverse */
-    uint8_t  vertical_refresh;        /* D27: 0 = Top->Bottom, 1 = Bottom->Top */
-    uint8_t  rgb_bgr_order;           /* D26: 0 = RGB, 1 = BGR */
-    uint8_t  horiz_refresh_order;     /* D25: 0 = Left->Right, 1 = Right->Left */
-    uint8_t  reserved_d24_d23;        /* D24..D23: в таблице не заданы */
-    uint8_t  pixel_format;            /* D22..D20: 101=16-bit, 110=18-bit, 111=24-bit */
-    uint8_t  idle_mode_on;            /* D19: 0 = OFF, 1 = ON */
-    uint8_t  partial_mode_on;         /* D18: 0 = OFF, 1 = ON */
-    uint8_t  sleep_out;               /* D17: 0 = Sleep IN, 1 = Sleep OUT */
-    uint8_t  display_normal_mode_on;  /* D16: 0 = OFF, 1 = ON */
-    uint8_t  vertical_scrolling_on;   /* D15: 0 = OFF, 1 = ON */
-    uint8_t  reserved_d14;            /* D14: в таблице не задан */
-    uint8_t  inversion_on;            /* D13: 0 = OFF, 1 = ON */
-    uint8_t  reserved_d12_d11;        /* D12..D11: в таблице не заданы */
-    uint8_t  display_on;              /* D10: 0 = OFF, 1 = ON */
-    uint8_t  tearing_effect_line_on;  /* D9:  0 = OFF, 1 = ON */
-    uint8_t  gamma_curve_selection;   /* D8..D6: 000 = GC0 */
-    uint8_t  tearing_effect_line_mode;/* D5:  0 = Mode 1 (V-Blanking), 1 = Mode 2 (H+V-Blanking) */
-    uint8_t  reserved_d4_d0;          /* D4..D0: void / не заданы */
-} ili9488_rddst_t;
-
-static inline ili9488_rddst_t ili9488_rddst_from_u32(uint32_t raw) {
-    ili9488_rddst_t s = {0};
-    s.raw                      = raw;
-    s.booster_voltage_on       = (raw >> 31) & 0x1u;
-    s.row_addr_order           = (raw >> 30) & 0x1u;
-    s.col_addr_order           = (raw >> 29) & 0x1u;
-    s.row_col_exchange         = (raw >> 28) & 0x1u;
-    s.vertical_refresh         = (raw >> 27) & 0x1u;
-    s.rgb_bgr_order            = (raw >> 26) & 0x1u;
-    s.horiz_refresh_order      = (raw >> 25) & 0x1u;
-    s.reserved_d24_d23         = (raw >> 23) & 0x3u;
-    s.pixel_format             = (raw >> 20) & 0x7u;
-    s.idle_mode_on             = (raw >> 19) & 0x1u;
-    s.partial_mode_on          = (raw >> 18) & 0x1u;
-    s.sleep_out                = (raw >> 17) & 0x1u;
-    s.display_normal_mode_on   = (raw >> 16) & 0x1u;
-    s.vertical_scrolling_on    = (raw >> 15) & 0x1u;
-    s.reserved_d14             = (raw >> 14) & 0x1u;
-    s.inversion_on             = (raw >> 13) & 0x1u;
-    s.reserved_d12_d11         = (raw >> 11) & 0x3u;
-    s.display_on               = (raw >> 10) & 0x1u;
-    s.tearing_effect_line_on   = (raw >> 9)  & 0x1u;
-    s.gamma_curve_selection    = (raw >> 6)  & 0x7u;
-    s.tearing_effect_line_mode = (raw >> 5)  & 0x1u;
-    s.reserved_d4_d0           = raw & 0x1Fu;
-    return s;
-}
-
-static const char *ili9488_pixel_fmt_str(uint8_t fmt) {
-    switch (fmt) {
-        case 0b101: return "16-bit/pixel";
-        case 0b110: return "18-bit/pixel";
-        case 0b111: return "24-bit/pixel";
-        default:    return "Reserved/Other";
-    }
-}
-
-void ili9488_print_rddst(const ili9488_rddst_t& s) {
-    printf("RAW (D31..D0)        : 0x%08lX\n", (unsigned long)s.raw);
-    printf("Booster voltage (D31) : %s\n", s.booster_voltage_on ? "ON" : "OFF");
-    printf("Row addr order  (D30) : %s\n", s.row_addr_order ? "Bottom to Top" : "Top to Bottom");
-    printf("Col addr order  (D29) : %s\n", s.col_addr_order ? "Right to Left" : "Left to Right");
-    printf("Row/col exch    (D28) : %s\n", s.row_col_exchange ? "Reverse" : "Normal");
-    printf("Vertical ref    (D27) : %s\n", s.vertical_refresh ? "Bottom to Top" : "Top to Bottom");
-    printf("RGB/BGR order   (D26) : %s\n", s.rgb_bgr_order ? "BGR" : "RGB");
-    printf("Horiz ref order (D25) : %s\n", s.horiz_refresh_order ? "Right to Left" : "Left to Right");
-    printf("Reserved D24..D23     : 0x%X\n", s.display_normal_mode_on);
-    printf("Pixel fmt (D22..D20)  : %s (%u)\n", ili9488_pixel_fmt_str(s.pixel_format), s.pixel_format);
-    printf("Idle mode       (D19) : %s\n", s.idle_mode_on ? "ON" : "OFF");
-    printf("Partial mode    (D18) : %s\n", s.partial_mode_on ? "ON" : "OFF");
-    printf("Sleep mode      (D17) : %s\n", s.sleep_out ? "Sleep OUT" : "Sleep IN");
-    printf("Normal mode     (D16) : %s\n", s.display_normal_mode_on ? "ON" : "OFF");
-    printf("Vertical scroll (D15) : %s\n", s.vertical_scrolling_on ? "ON" : "OFF");
-    printf("Reserved D14          : %u\n", s.reserved_d14);
-    printf("Inversion       (D13) : %s\n", s.inversion_on ? "ON" : "OFF");
-    printf("Reserved D12..D11     : 0x%X\n", s.reserved_d12_d11);
-    printf("Display         (D10) : %s\n", s.display_on ? "ON" : "OFF");
-    printf("TE line         (D9)  : %s\n", s.tearing_effect_line_on ? "ON" : "OFF");
-    printf("Gamma curve (D8..D6)  : %s (%u)\n",
-           s.gamma_curve_selection == 0 ? "GC0" : "Other/Reserved",
-           s.gamma_curve_selection);
-    printf("TE line mode (D5)     : %s\n",
-           s.tearing_effect_line_mode ? "Mode 2 (H+V-Blanking)" : "Mode 1 (V-Blanking only)");
-    printf("Reserved D4..D0       : 0x%02X\n", s.reserved_d4_d0);
-}
-
 void Display::status() const {
-
-  command(0xDC);
-
-	gpio_put(PIN_CS, false); // Select the display
-  gpio_put(PIN_DC, true); // set command flag, true - data mode
   uint8_t id[2] = {0};
-	spi_read_blocking(SPI_PORT, 0, id, 2);
-	gpio_put(PIN_CS, true); // Deselect the display
+  command_read(0xDC, id);
 
-  command(0x09);
-
-	gpio_put(PIN_CS, false); // Select the display
-  //gpio_put(PIN_DC, true); // set command flag, true - data mode
   uint8_t p[5] = {0};
-  spi_read_blocking(SPI_PORT, 0, p, 5);
-	gpio_put(PIN_CS, true); // Deselect the display
+  command_read(0x09, p);
 
   printf("id: 0x%08lX\n", (unsigned long)id[0]);
   printf("id: 0x%08lX\n", (unsigned long)id[1]);
@@ -318,12 +247,4 @@ void Display::status() const {
   printf("p3: 0x%08lX\n", (unsigned long)p[2]);
   printf("p4: 0x%08lX\n", (unsigned long)p[3]);
   printf("p5: 0x%08lX\n", (unsigned long)p[4]);
-  // uint32_t status = ((uint32_t)p2_d31_24 << 24) |
-  //                  ((uint32_t)p3_d23_16 << 16) |
-  //                  ((uint32_t)p4_d15_8  << 8)  |
-  //                  ((uint32_t)p5_d7_0);
-  // gpio_put(PIN_DC, true); // set data flag, true - data mode
-
-  // auto status_struct = ili9488_rddst_from_u32(status);
-  // ili9488_print_rddst(status_struct);
 }

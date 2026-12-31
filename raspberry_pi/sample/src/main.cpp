@@ -13,7 +13,7 @@ void task1(void *pvParameters)
 
     while(true)
     {
-        d.status();
+        //d.status();
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }

@@ -17,6 +17,63 @@
 #include <cstdint>
 #include <initializer_list>
 
+constexpr int PIN_DC = 8;
+constexpr int PIN_CS = 9;
+
+// Very important note about sending data to the display:.
+// The display is connected to the board via 16-bit parallel interface internally, but we communicate using SPI.
+// The board sends data when the CS pin is HIGH.
+// This means that the CS shall be HIGH after each command or command with parameters.
+// Command parameters shall be send as 16 bits (two bytes per parameter).
+// However it is not strict if there is only one parameter required.
+
+static void command(std::uint8_t cmd) {
+	gpio_put(PIN_CS, false); // Select the display
+  gpio_put(PIN_DC, false); // set command flag, false - command mode
+  spi_write_blocking(SPI_PORT, &cmd, 1);
+	gpio_put(PIN_CS, true); // Deselect the display
+}
+
+// Each data element should consist of two bytes - MSB and LSB.
+// The display controller requires data to be sent in this format for proper interpretation.
+static void command_write(std::uint8_t cmd, std::initializer_list<std::uint8_t> data) {
+  command(cmd);
+  gpio_put(PIN_DC, true); // set data flag, true - data mode
+  for (auto it = data.begin(); it != data.end(); it += 2) {
+    gpio_put(PIN_CS, false); // Select the display
+    spi_write_blocking(SPI_PORT, &*it, 1);
+    spi_write_blocking(SPI_PORT, &*(it + 1), 1);
+    gpio_put(PIN_CS, true); // Deselect the display
+  }
+}
+
+// BIG question: why command_write requires CS pin to be HIGH every time, but command_write_all does not?
+static void command_write_all(std::uint8_t cmd, std::uint16_t data, std::size_t size) {
+  command(cmd);
+  gpio_put(PIN_DC, true); // set data flag, true - data mode
+  gpio_put(PIN_CS, false); // Select the display
+  for (std::size_t i = 0; i < size; ++i) {
+    std::uint8_t msb = (data >> 8) & 0xFF;
+    std::uint8_t lsb = data & 0xFF;
+    spi_write_blocking(SPI_PORT, &msb, 1);
+    spi_write_blocking(SPI_PORT, &lsb, 1);
+  }
+  gpio_put(PIN_CS, true); // Deselect the display
+}
+
+static void command_read(std::uint8_t cmd, std::uint8_t* data, std::size_t size) {
+  command(cmd);
+  gpio_put(PIN_CS, false); // Select the display
+  gpio_put(PIN_DC, true); // set data flag, true - data mode
+  spi_read_blocking(SPI_PORT, 0, data, size);
+  gpio_put(PIN_CS, true); // Deselect the display
+}
+
+template<std::size_t N>
+static void command_read(std::uint8_t cmd, std::uint8_t (&data)[N]) {
+  command_read(cmd, data, N);
+}
+
 LCD_DIS sLCD_DIS;
 uint8_t id;
 /*******************************************************************************
@@ -88,26 +145,6 @@ static void LCD_Write_AllData(uint16_t Data, uint32_t DataLen)
 	DEV_Digital_Write(LCD_CS_PIN,1);
 }
 
-constexpr int PIN_DC = 8;
-constexpr int PIN_CS = 9;
-
-static void command(std::uint8_t cmd) {
-	gpio_put(PIN_CS, false); // Select the display
-  gpio_put(PIN_DC, false); // set command flag, false - command mode
-  spi_write_blocking(SPI_PORT, &cmd, 1);
-	gpio_put(PIN_CS, true); // Deselect the display
-}
-
-// Each data element should consist of two bytes - MSB and LSB.
-// The display controller requires data to be sent in this format for proper interpretation.
-static void command(std::uint8_t cmd, std::initializer_list<std::uint8_t> data) {
-  command(cmd);
-  gpio_put(PIN_CS, false); // Select the display
-  gpio_put(PIN_DC, true); // set data flag, true - data mode
-  spi_write_blocking(SPI_PORT, data.begin(), data.size());
-  gpio_put(PIN_CS, true); // Deselect the display
-}
-
 /*******************************************************************************
 function:
 		Common register initialization
@@ -120,12 +157,12 @@ static void LCD_InitReg(void)
   command(0x21);
 
   // Настройка режима нормального питания контроллера
-  command(0xC2, {
+  command_write(0xC2, {
     0, 0x33, // Параметры источников напряжения для нормального режима
   });
 
   // VCOM: настройка общего смещения напряжений матрицы
-  command(0xC5, {
+  command_write(0xC5, {
     0, 0x00, // Младшая настройка VCOM для контроля DC-сдвига
     0, 0x1E, // Основной параметр напряжения VCM в последовательности панели
     0, 0x80, // Дополнительный параметр контроля VCM-регистра
@@ -133,18 +170,18 @@ static void LCD_InitReg(void)
   });
 
   // Настройка частоты кадров в normal mode
-  command(0xB1, {
+  command_write(0xB1, {
     0, 0xB0, // 0xB0 = частота около 70 Гц, меньшее значение уменьшает частоту
   });
 
   // MADCTL: выбор порядка битов и направления записи рамбуфера
-  command(0x36, {
+  command_write(0x36, {
     0, 0x28, // Для ILI9488: режим обмена осей и вертикальное расположение
   });
 
 
   // Позитивная секция 15-параметров коррекции гаммы ILI9488
-  command(0xE0, {
+  command_write(0xE0, {
     0, 0x00,
     0, 0x13,
     0, 0x18,
@@ -163,7 +200,7 @@ static void LCD_InitReg(void)
   });
 
   // Негативная секция 15-параметров коррекции гаммы ILI9488
-  command(0xE1, {
+  command_write(0xE1, {
     0, 0x00,
     0, 0x13,
     0, 0x18,
@@ -181,7 +218,7 @@ static void LCD_InitReg(void)
     0, 0x0F,
   });
 
-  command(0x3A, {
+  command_write(0x3A, {
     0, 0x55, // 18 bits/pixel: RGB565
   });
 
@@ -208,138 +245,85 @@ parameter:
 ********************************************************************************/
 void LCD_SetGramScanWay(LCD_SCAN_DIR Scan_dir)
 {
-    uint16_t MemoryAccessReg_Data = 0; //addr:0x36
-    uint16_t DisFunReg_Data = 0; //addr:0xB6
+  uint8_t MemoryAccessReg_Data = 0; //addr:0x36
+  uint8_t DisFunReg_Data = 0; //addr:0xB6
 
-	if(LCD_2_8 == id){
-		/*		it will support later		*/
-		//Pico-ResTouch-LCD-2.8
-		// switch(Scan_dir){
-			// case L2R_U2D:
-				// /* Memory access control: MY = 0, MX = 0, MV = 0, ML = 0 RGB = 0 MH = 0 NN = 0 NN = 0*/
-				// MemoryAccessReg_Data = 0x00;
-				// break;
-			// case L2R_D2U:
-				// /* Memory access control: MY = 0, MX = 0, MV = 0, ML = 1 RGB = 0 MH = 0 NN = 0 NN = 0*/
-				// MemoryAccessReg_Data = 0x10;
-				// break;
-			// case R2L_U2D:
-				// /* Memory access control: MY = 0, MX = 0, MV = 0, ML = 0 RGB = 0 MH = 1 NN = 0 NN = 0*/
-				// MemoryAccessReg_Data = 0x04;
-				// break;
-			// case R2L_D2U:
-				// /* Memory access control: MY = 0, MX = 0, MV = 0, ML = 1 RGB = 0 MH = 1 NN = 0 NN = 0*/
-				// MemoryAccessReg_Data = 0x14;
-				// break;
-			// case U2D_L2R: //0X2
-				// /* Memory access control: MY = 1, MX = 0, MV = 1, ML = 0 RGB = 0 MH = 0 NN = 0 NN = 0*/
-				// MemoryAccessReg_Data = 0xA0;
-				// break;
-			// case U2D_R2L: //0X6
-				// /* Memory access control: MY = 1, MX = 0, MV = 1, ML = 0 RGB = 0 MH = 1 NN = 0 NN = 0*/
-				// MemoryAccessReg_Data = 0xA4;
-				// break;
-			// case D2U_L2R: //0XA
-				// /* Memory access control: MY = 1, MX = 0, MV = 1, ML = 1 RGB = 0 MH = 0 NN = 0 NN = 0*/
-				// MemoryAccessReg_Data = 0xB0;
-				// break;
-			// case D2U_R2L: //0XE
-				// /* Memory access control: MY = 1, MX = 0, MV = 1, ML = 1 RGB = 0 MH = 1 NN = 0 NN = 0*/
-				// MemoryAccessReg_Data = 0xB4;
-				// break;
-		// }
-		sLCD_DIS.LCD_Scan_Dir = Scan_dir;
-		//Get GRAM and LCD width and height
-		//240*320,vertical default
-		// if(Scan_dir == L2R_U2D || Scan_dir == L2R_D2U || Scan_dir == R2L_U2D || Scan_dir == R2L_D2U) {
-			// sLCD_DIS.LCD_Dis_Column	= LCD_2_8_WIDTH ;
-			// sLCD_DIS.LCD_Dis_Page =  LCD_2_8_HEIGHT;
-		// } else {
-			// sLCD_DIS.LCD_Dis_Column	=  LCD_2_8_HEIGHT;
-			// sLCD_DIS.LCD_Dis_Page = LCD_2_8_WIDTH ;
-		// }
+  //Pico-ResTouch-LCD-3.5
+  // Gets the scan direction of GRAM
+  switch (Scan_dir) {
+  case L2R_U2D:
+    /* Memory access control: MY = 0, MX = 0, MV = 0, ML = 0 */
+    /* Display Function control: NN = 0, GS = 0, SS = 1, SM = 0	*/
+    MemoryAccessReg_Data = 0x08;
+    DisFunReg_Data = 0x22;
+    break;
+  case L2R_D2U:
+    /* Memory access control: MY = 0, MX = 0, MV = 0, ML = 0 */
+    /* Display Function control: NN = 0, GS = 1, SS = 1, SM = 0	*/
+    MemoryAccessReg_Data = 0x08;
+    DisFunReg_Data = 0x62;
+    break;
+  case R2L_U2D:
+    /* Memory access control: MY = 0, MX = 0, MV = 0, ML = 0 */
+    /* Display Function control: NN = 0, GS = 0, SS = 0, SM = 0	*/
+    MemoryAccessReg_Data = 0x08;
+    DisFunReg_Data = 0x02;
+    break;
+  case R2L_D2U:
+    /* Memory access control: MY = 0, MX = 0, MV = 0, ML = 0 */
+    /* Display Function control: NN = 0, GS = 1, SS = 0, SM = 0	*/
+    MemoryAccessReg_Data = 0x08;
+    DisFunReg_Data = 0x42;
+    break;
+  case U2D_L2R: //0X2
+    /* Memory access control: MY = 0, MX = 0, MV = 1, ML = 0 	X-Y Exchange*/
+    /* Display Function control: NN = 0, GS = 0, SS = 1, SM = 0	*/
+    MemoryAccessReg_Data = 0x28;
+    DisFunReg_Data = 0x22;
+    break;
+  case U2D_R2L: //0X6
+    /* Memory access control: MY = 0, MX = 0, MV = 1, ML = 0 	X-Y Exchange*/
+    /* Display Function control: NN = 0, GS = 0, SS = 0, SM = 0	*/
+    MemoryAccessReg_Data = 0x28;
+    DisFunReg_Data = 0x02;
+    break;
+  case D2U_L2R: //0XA
+    /* Memory access control: MY = 0, MX = 0, MV = 1, ML = 0 	X-Y Exchange*/
+    /* Display Function control: NN = 0, GS = 1, SS = 1, SM = 0	*/
+    MemoryAccessReg_Data = 0x28;
+    DisFunReg_Data = 0x62;
+    break;
+  case D2U_R2L: //0XE
+    /* Memory access control: MY = 0, MX = 0, MV = 1, ML = 0 	X-Y Exchange*/
+    /* Display Function control: NN = 0, GS = 1, SS = 0, SM = 0	*/
+    MemoryAccessReg_Data = 0x28;
+    DisFunReg_Data = 0x42;
+    break;
+  }
 
-		sLCD_DIS.LCD_Dis_Column	= LCD_2_8_WIDTH ;
-		sLCD_DIS.LCD_Dis_Page =  LCD_2_8_HEIGHT;
+  //Get the screen scan direction
+  sLCD_DIS.LCD_Scan_Dir = Scan_dir;
 
-		LCD_WriteReg(0x36);
-		// LCD_WriteData(MemoryAccessReg_Data);
-		LCD_WriteData(0x00);
-	}else{
-		//Pico-ResTouch-LCD-3.5
-		// Gets the scan direction of GRAM
-		switch (Scan_dir) {
-		case L2R_U2D:
-			/* Memory access control: MY = 0, MX = 0, MV = 0, ML = 0 */
-			/* Display Function control: NN = 0, GS = 0, SS = 1, SM = 0	*/
-			MemoryAccessReg_Data = 0x08;
-			DisFunReg_Data = 0x22;
-			break;
-		case L2R_D2U:
-			/* Memory access control: MY = 0, MX = 0, MV = 0, ML = 0 */
-			/* Display Function control: NN = 0, GS = 1, SS = 1, SM = 0	*/
-			MemoryAccessReg_Data = 0x08;
-			DisFunReg_Data = 0x62;
-			break;
-		case R2L_U2D:
-			/* Memory access control: MY = 0, MX = 0, MV = 0, ML = 0 */
-			/* Display Function control: NN = 0, GS = 0, SS = 0, SM = 0	*/
-			MemoryAccessReg_Data = 0x08;
-			DisFunReg_Data = 0x02;
-			break;
-		case R2L_D2U:
-			/* Memory access control: MY = 0, MX = 0, MV = 0, ML = 0 */
-			/* Display Function control: NN = 0, GS = 1, SS = 0, SM = 0	*/
-			MemoryAccessReg_Data = 0x08;
-			DisFunReg_Data = 0x42;
-			break;
-		case U2D_L2R: //0X2
-			/* Memory access control: MY = 0, MX = 0, MV = 1, ML = 0 	X-Y Exchange*/
-			/* Display Function control: NN = 0, GS = 0, SS = 1, SM = 0	*/
-			MemoryAccessReg_Data = 0x28;
-			DisFunReg_Data = 0x22;
-			break;
-		case U2D_R2L: //0X6
-			/* Memory access control: MY = 0, MX = 0, MV = 1, ML = 0 	X-Y Exchange*/
-			/* Display Function control: NN = 0, GS = 0, SS = 0, SM = 0	*/
-			MemoryAccessReg_Data = 0x28;
-			DisFunReg_Data = 0x02;
-			break;
-		case D2U_L2R: //0XA
-			/* Memory access control: MY = 0, MX = 0, MV = 1, ML = 0 	X-Y Exchange*/
-			/* Display Function control: NN = 0, GS = 1, SS = 1, SM = 0	*/
-			MemoryAccessReg_Data = 0x28;
-			DisFunReg_Data = 0x62;
-			break;
-		case D2U_R2L: //0XE
-			/* Memory access control: MY = 0, MX = 0, MV = 1, ML = 0 	X-Y Exchange*/
-			/* Display Function control: NN = 0, GS = 1, SS = 0, SM = 0	*/
-			MemoryAccessReg_Data = 0x28;
-			DisFunReg_Data = 0x42;
-			break;
-		}
+  //Get GRAM and LCD width and height
+  //480*320,horizontal default
+  if(Scan_dir == L2R_U2D || Scan_dir == L2R_D2U || Scan_dir == R2L_U2D || Scan_dir == R2L_D2U) {
+    sLCD_DIS.LCD_Dis_Column	= LCD_3_5_HEIGHT ;
+    sLCD_DIS.LCD_Dis_Page = LCD_3_5_WIDTH ;
+  } else {
+    sLCD_DIS.LCD_Dis_Column	= LCD_3_5_WIDTH ;
+    sLCD_DIS.LCD_Dis_Page = LCD_3_5_HEIGHT ;
+  }
 
-		//Get the screen scan direction
-		sLCD_DIS.LCD_Scan_Dir = Scan_dir;
+  // Set the read / write scan direction of the frame memory
 
-		//Get GRAM and LCD width and height
-		//480*320,horizontal default
-		if(Scan_dir == L2R_U2D || Scan_dir == L2R_D2U || Scan_dir == R2L_U2D || Scan_dir == R2L_D2U) {
-			sLCD_DIS.LCD_Dis_Column	= LCD_3_5_HEIGHT ;
-			sLCD_DIS.LCD_Dis_Page = LCD_3_5_WIDTH ;
-		} else {
-			sLCD_DIS.LCD_Dis_Column	= LCD_3_5_WIDTH ;
-			sLCD_DIS.LCD_Dis_Page = LCD_3_5_HEIGHT ;
-		}
+  command_write(0xB6, {
+    0, 0x00,
+    0, DisFunReg_Data
+  });
 
-		// Set the read / write scan direction of the frame memory
-		LCD_WriteReg(0xB6);
-		LCD_WriteData(0X00);
-		LCD_WriteData(DisFunReg_Data);
-
-		LCD_WriteReg(0x36);
-		LCD_WriteData(MemoryAccessReg_Data);
-	}
+  command_write(0x36, {
+    0, MemoryAccessReg_Data,
+  });
 }
 
 /********************************************************************************
@@ -373,20 +357,20 @@ void LCD_SetWindow(POINT Xstart, POINT Ystart,	POINT Xend, POINT Yend)
 {
 
 	//set the X coordinates
-	LCD_WriteReg(0x2A);
-	LCD_WriteData(Xstart >> 8);	 		//Set the horizontal starting point to the high octet
-	LCD_WriteData(Xstart & 0xff);	 	//Set the horizontal starting point to the low octet
-	LCD_WriteData((Xend - 1) >> 8);		//Set the horizontal end to the high octet
-	LCD_WriteData((Xend - 1) & 0xff);	//Set the horizontal end to the low octet
+  command_write(0x2A, {
+    0, static_cast<uint8_t>(Xstart >> 8),
+    0, static_cast<uint8_t>(Xstart & 0xFF),
+    0, static_cast<uint8_t>((Xend - 1) >> 8),
+    0, static_cast<uint8_t>((Xend - 1) & 0xFF)
+  });
 
 	//set the Y coordinates
-	LCD_WriteReg(0x2B);
-	LCD_WriteData(Ystart >> 8);
-	LCD_WriteData(Ystart & 0xff );
-	LCD_WriteData((Yend - 1) >> 8);
-	LCD_WriteData((Yend - 1) & 0xff);
-
-    LCD_WriteReg(0x2C);
+  command_write(0x2B, {
+    0, static_cast<uint8_t>(Ystart >> 8),
+    0, static_cast<uint8_t>(Ystart & 0xFF),
+    0, static_cast<uint8_t>((Yend - 1) >> 8),
+    0, static_cast<uint8_t>((Yend - 1) & 0xFF)
+  });
 }
 
 /********************************************************************************
@@ -407,7 +391,7 @@ parameter:
 ********************************************************************************/
 void LCD_SetColor(COLOR Color , POINT Xpoint, POINT Ypoint)
 {
-    LCD_Write_AllData(Color , (uint32_t)Xpoint * (uint32_t)Ypoint);
+  command_write_all(0x2C, Color, (uint32_t)Xpoint * (uint32_t)Ypoint);
 }
 
 /********************************************************************************
@@ -449,17 +433,4 @@ function:
 void LCD_Clear(COLOR  Color)
 {
     LCD_SetArealColor(0, 0, sLCD_DIS.LCD_Dis_Column , sLCD_DIS.LCD_Dis_Page , Color);
-}
-
-uint8_t LCD_Read_Id(void)
-{
-	uint8_t reg = 0xDC;
-	uint8_t tx_val = 0x00;
-	uint8_t rx_val;
-    DEV_Digital_Write(LCD_CS_PIN, 0);
-    DEV_Digital_Write(LCD_DC_PIN, 0);
-	SPI4W_Write_Byte(reg);
-	spi_write_read_blocking(spi1,&tx_val,&rx_val,1);
-    DEV_Digital_Write(LCD_CS_PIN, 1);
-	return rx_val;
 }
