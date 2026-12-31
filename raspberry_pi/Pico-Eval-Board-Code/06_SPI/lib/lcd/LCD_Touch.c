@@ -18,8 +18,6 @@ extern uint8_t id;
 static TP_DEV sTP_DEV;
 static TP_DRAW sTP_Draw;
 
-#define TP_TOUCH_SPI_BAUDRATE 1000000
-#define TP_LCD_SPI_BAUDRATE   18000000
 #define TP_ADC_VALID_MIN      80
 #define TP_ADC_VALID_MAX      4015
 #define TP_STABLE_READS       5
@@ -202,7 +200,7 @@ parameter:
 *******************************************************************************/
 #define READ_TIMES 9 //Number of readings
 #define LOST_NUM 2   //Discard value
-static uint16_t 
+static uint16_t
 TP_Read_ADC_Average(uint8_t Channel_Cmd)
 {
     uint8_t i;
@@ -890,7 +888,7 @@ void TP_DrawBoard(void)
             //Determine whether the law is legal
             sTP_Draw.Ypoint < sLCD_DIS.LCD_Dis_Page)
         {
-            spi_init(SPI_PORT, 10000000);
+            spi_init(SPI_PORT, TP_LCD_SPI_BAUDRATE);
 
             if (sLCD_DIS.LCD_Dis_Column > sLCD_DIS.LCD_Dis_Page)
             {
@@ -1009,7 +1007,7 @@ void TP_DrawBoard(void)
                 }
             }
             //}
-            spi_init(SPI_PORT, 5000000);
+            spi_init(SPI_PORT, TP_LCD_SPI_BAUDRATE);
         }
     }
     SPI4W_Write_Byte(0xFF);

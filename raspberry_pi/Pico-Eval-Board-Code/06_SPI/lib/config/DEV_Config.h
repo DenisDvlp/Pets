@@ -33,6 +33,8 @@
 #define TP_IRQ_PIN		17
 #define SD_CS_PIN		22
 
+#define TP_TOUCH_SPI_BAUDRATE 500000
+#define TP_LCD_SPI_BAUDRATE   70000000
 #define SPI_PORT		spi1
 #define  MAX_BMP_FILES  25
 /*------------------------------------------------------------------------------------------------------*/

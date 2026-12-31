@@ -49,12 +49,32 @@ static void command_write(std::uint8_t cmd,
   }
 }
 
+struct Rect {
+  std::uint16_t left;
+  std::uint16_t top;
+  std::uint16_t right;
+  std::uint16_t bottom;
+};
+
 // BIG question: why command_write requires CS pin to be HIGH every time, but
-// command_write_all does not?
-static void command_fill_color(std::uint16_t color, std::size_t count) {
+// command_fill_color does not?
+static void command_fill_color(std::uint16_t color, Rect rect) {
+  // set X
+  command_write(0x2A, {static_cast<uint8_t>(rect.left >> 8),
+                       static_cast<uint8_t>(rect.left & 0xFF),
+                       static_cast<uint8_t>((rect.right - 1) >> 8),
+                       static_cast<uint8_t>((rect.right - 1) & 0xFF)});
+
+  // set Y
+  command_write(0x2B, {static_cast<uint8_t>(rect.top >> 8),
+                       static_cast<uint8_t>(rect.top & 0xFF),
+                       static_cast<uint8_t>((rect.bottom - 1) >> 8),
+                       static_cast<uint8_t>((rect.bottom - 1) & 0xFF)});
+
   command(0x2C);
   gpio_put(PIN_DC, true);  // set data flag, true - data mode
   gpio_put(PIN_CS, false); // Select the display
+  std::size_t count = (rect.right - rect.left) * (rect.bottom - rect.top);
   for (std::size_t i = 0; i < count; ++i) {
     std::uint8_t msb = (color >> 8) & 0xFF;
     std::uint8_t lsb = color & 0xFF;
@@ -342,33 +362,6 @@ void LCD_Init(LCD_SCAN_DIR LCD_ScanDir, uint16_t LCD_BLval) {
 }
 
 /********************************************************************************
-function:	Sets the start position and size of the display area
-parameter:
-        Xstart 	:   X direction Start coordinates
-        Ystart  :   Y direction Start coordinates
-        Xend    :   X direction end coordinates
-        Yend    :   Y direction end coordinates
-********************************************************************************/
-void LCD_SetWindow(COLOR Color, POINT Xstart, POINT Ystart, POINT Xend,
-                   POINT Yend) {
-
-  // set the X coordinates
-  command_write(0x2A, {static_cast<uint8_t>(Xstart >> 8),
-                       static_cast<uint8_t>(Xstart & 0xFF),
-                       static_cast<uint8_t>((Xend - 1) >> 8),
-                       static_cast<uint8_t>((Xend - 1) & 0xFF)});
-
-  // set the Y coordinates
-  command_write(0x2B, {static_cast<uint8_t>(Ystart >> 8),
-                       static_cast<uint8_t>(Ystart & 0xFF),
-                       static_cast<uint8_t>((Yend - 1) >> 8),
-                       static_cast<uint8_t>((Yend - 1) & 0xFF)});
-
-  command_fill_color(Color, static_cast<std::size_t>(Xend - Xstart) *
-                                static_cast<std::size_t>(Yend - Ystart));
-}
-
-/********************************************************************************
 function:	Point (Xpoint, Ypoint) Fill the color
 parameter:
         Xpoint :   The x coordinate of the point
@@ -378,7 +371,7 @@ parameter:
 void LCD_SetPointlColor(POINT Xpoint, POINT Ypoint, COLOR Color) {
   if ((Xpoint <= sLCD_DIS.LCD_Dis_Column) &&
       (Ypoint <= sLCD_DIS.LCD_Dis_Page)) {
-    LCD_SetWindow(Color, Xpoint, Ypoint, Xpoint + 1, Ypoint + 1);
+    command_fill_color(Color, {Xpoint, Ypoint, Xpoint + 1, Ypoint + 1});
   }
 }
 
@@ -394,7 +387,7 @@ parameter:
 void LCD_SetArealColor(POINT Xstart, POINT Ystart, POINT Xend, POINT Yend,
                        COLOR Color) {
   if ((Xend > Xstart) && (Yend > Ystart)) {
-    LCD_SetWindow(Color, Xstart, Ystart, Xend, Yend);
+    command_fill_color(Color, {Xstart, Ystart, Xend, Yend});
   }
 }
 
