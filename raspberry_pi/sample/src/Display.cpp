@@ -12,6 +12,8 @@
 // Pin configuration.
 #define SPI_PORT spi1
 
+constexpr int SPI_BAUDRATE = 70000000; // 70 MHz
+
 constexpr int PIN_DC = 8;
 constexpr int PIN_CS = 9;
 constexpr int SPI_PIN_CLK = 10;
@@ -22,11 +24,12 @@ constexpr int PIN_BACKLIGHT = 13;
 constexpr int PIN_RESET = 15;
 
 // Very important note about sending data to the display:.
-// The display is connected to the board via 16-bit parallel interface internally, but we communicate using SPI.
+// The display is connected to the board via 16-bit parallel interface internally, but we communicate using 8-bit SPI.
 // The board sends data when the CS pin is HIGH.
-// This means that the CS shall be HIGH after each command or command with parameters.
+// This means the CS pin shall be HIGH after:
+// - each command;
+// - each command parameter.
 // Command parameters shall be send as 16 bits (two bytes per parameter).
-// However it is not strict if there is only one parameter required.
 
 static void command(std::uint8_t cmd) {
 	gpio_put(PIN_CS, false); // Select the display
@@ -35,7 +38,7 @@ static void command(std::uint8_t cmd) {
 	gpio_put(PIN_CS, true); // Deselect the display
 }
 
-static void command_write(std::uint8_t cmd, std::initializer_list<std::uint8_t> data) {
+static void command_with_params(std::uint8_t cmd, std::initializer_list<std::uint8_t> data) {
   command(cmd);
   gpio_put(PIN_DC, true); // set data flag, true - data mode
   for (auto it = data.begin(); it != data.end(); it += 2) {
@@ -46,8 +49,8 @@ static void command_write(std::uint8_t cmd, std::initializer_list<std::uint8_t> 
   }
 }
 
-// BIG question: why command_write requires CS pin to be HIGH every time, but command_write_all does not?
-static void command_write_all(std::uint8_t cmd, std::uint16_t data, std::size_t size) {
+// BIG question: why command_with_params requires CS pin to be HIGH every time, but command_with_params_all does not?
+static void command_with_params_all(std::uint8_t cmd, std::uint16_t data, std::size_t size) {
   command(cmd);
   gpio_put(PIN_DC, true); // set data flag, true - data mode
   gpio_put(PIN_CS, false); // Select the display
@@ -87,7 +90,7 @@ void Display::hardware_reset() const {
 void Display::init() const {
   // Initialize pins
 
-  spi_init(SPI_PORT, 5000000); // 1 MHz
+  spi_init(SPI_PORT, SPI_BAUDRATE);
 
   gpio_init(PIN_DC);
   gpio_init(PIN_CS);
@@ -112,12 +115,12 @@ void Display::init() const {
   command(0x21);
 
   // Настройка режима нормального питания контроллера
-  command_write(0xC2, {
+  command_with_params(0xC2, {
     0, 0x33, // Параметры источников напряжения для нормального режима
   });
 
   // VCOM: настройка общего смещения напряжений матрицы
-  command_write(0xC5, {
+  command_with_params(0xC5, {
     0, 0x00, // Младшая настройка VCOM для контроля DC-сдвига
     0, 0x1E, // Основной параметр напряжения VCM в последовательности панели
     0, 0x80, // Дополнительный параметр контроля VCM-регистра
@@ -125,18 +128,18 @@ void Display::init() const {
   });
 
   // Настройка частоты кадров в normal mode
-  command_write(0xB1, {
+  command_with_params(0xB1, {
     0, 0xB0, // 0xB0 = частота около 70 Гц, меньшее значение уменьшает частоту
   });
 
   // MADCTL: выбор порядка битов и направления записи рамбуфера
-  command_write(0x36, {
+  command_with_params(0x36, {
     0, 0x28, // Для ILI9488: режим обмена осей и вертикальное расположение
   });
 
 
   // Позитивная секция 15-параметров коррекции гаммы ILI9488
-  command_write(0xE0, {
+  command_with_params(0xE0, {
     0, 0x00,
     0, 0x13,
     0, 0x18,
@@ -155,7 +158,7 @@ void Display::init() const {
   });
 
   // Негативная секция 15-параметров коррекции гаммы ILI9488
-  command_write(0xE1, {
+  command_with_params(0xE1, {
     0, 0x00,
     0, 0x13,
     0, 0x18,
@@ -188,7 +191,7 @@ void Display::init() const {
   // Note: This exact display uses hardware pins IM (1,1,1)
   // Tha means it only supports DBI Type C interface: 8/16/18 bits per pixel
   //
-  command_write(0x3A, {
+  command_with_params(0x3A, {
     0, 0x55, // 18 bits/pixel: RGB565
   });
 
@@ -215,7 +218,7 @@ void Display::init() const {
   set_brightness(1.0f);
 
   // Set the read / write scan direction of the frame memory
-  command_write(0xB6, {
+  command_with_params(0xB6, {
     0, 0x0,
     0, 0x62,
   });
