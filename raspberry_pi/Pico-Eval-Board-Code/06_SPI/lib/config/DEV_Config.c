@@ -67,11 +67,12 @@ uint8_t System_Init(void)
 	stdio_init_all();
 	DEV_GPIO_Init();
 	spi_init(SPI_PORT, TP_LCD_SPI_BAUDRATE);
+  spi_set_format(SPI_PORT, 16, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
 	gpio_set_function(LCD_CLK_PIN,GPIO_FUNC_SPI);
 	gpio_set_function(LCD_MOSI_PIN,GPIO_FUNC_SPI);
 	gpio_set_function(LCD_MISO_PIN,GPIO_FUNC_SPI);
 
-    return 0;
+  return 0;
 }
 
 void System_Exit(void)
@@ -85,16 +86,16 @@ note:
 	SPI4W_Write_Byte(value) :
 		Register hardware SPI
 *********************************************/
-uint8_t SPI4W_Write_Byte(uint8_t value)
+void SPI4W_Write_Byte(uint16_t value)
 {
-	uint8_t rxDat;
-	spi_write_read_blocking(SPI_PORT,&value,&rxDat,1);
-    return rxDat;
+	spi_write16_blocking(SPI_PORT, &value, 1);
 }
 
-uint8_t SPI4W_Read_Byte(uint8_t value)
+uint16_t SPI4W_Read_Byte()
 {
-	return SPI4W_Write_Byte(value);
+	uint16_t rxDat;
+	spi_read16_blocking(SPI_PORT, 0, &rxDat, 1);
+	return rxDat;
 }
 
 /********************************************************************************

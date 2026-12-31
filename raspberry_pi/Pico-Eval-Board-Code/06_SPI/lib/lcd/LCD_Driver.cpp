@@ -28,23 +28,23 @@ constexpr int PIN_CS = 9;
 // bytes per parameter). However it is not strict if there is only one parameter
 // required.
 
-static void command(std::uint8_t cmd) {
+static void command(std::uint16_t cmd) {
   gpio_put(PIN_CS, false); // Select the display
   gpio_put(PIN_DC, false); // set command flag, false - command mode
-  spi_write_blocking(SPI_PORT, &cmd, 1);
+  spi_write16_blocking(SPI_PORT, &cmd, 1);
   gpio_put(PIN_CS, true); // Deselect the display
 }
 
 // Each data element should consist of two bytes - MSB and LSB.
 // The display controller requires data to be sent in this format for proper
 // interpretation.
-static void command_write(std::uint8_t cmd,
-                          std::initializer_list<std::uint8_t> data) {
+static void command_write(std::uint16_t cmd,
+                          std::initializer_list<std::uint16_t> data) {
   command(cmd);
   gpio_put(PIN_DC, true); // set data flag, true - data mode
   for (auto value : data) {
     gpio_put(PIN_CS, false);
-    spi_write_blocking(SPI_PORT, &value, 1);
+    spi_write16_blocking(SPI_PORT, &value, 1);
     gpio_put(PIN_CS, true); // Deselect the display
   }
 }
@@ -60,41 +60,38 @@ struct Rect {
 // command_fill_color does not?
 static void command_fill_color(std::uint16_t color, Rect rect) {
   // set X
-  command_write(0x2A, {static_cast<uint8_t>(rect.left >> 8),
-                       static_cast<uint8_t>(rect.left & 0xFF),
-                       static_cast<uint8_t>((rect.right - 1) >> 8),
-                       static_cast<uint8_t>((rect.right - 1) & 0xFF)});
+  command_write(0x2A, {static_cast<std::uint16_t>(rect.left >> 8),
+                       static_cast<std::uint16_t>(rect.left & 0xFF),
+                       static_cast<std::uint16_t>((rect.right - 1) >> 8),
+                       static_cast<std::uint16_t>((rect.right - 1) & 0xFF)});
 
   // set Y
-  command_write(0x2B, {static_cast<uint8_t>(rect.top >> 8),
-                       static_cast<uint8_t>(rect.top & 0xFF),
-                       static_cast<uint8_t>((rect.bottom - 1) >> 8),
-                       static_cast<uint8_t>((rect.bottom - 1) & 0xFF)});
+  command_write(0x2B, {static_cast<std::uint16_t>(rect.top >> 8),
+                       static_cast<std::uint16_t>(rect.top & 0xFF),
+                       static_cast<std::uint16_t>((rect.bottom - 1) >> 8),
+                       static_cast<std::uint16_t>((rect.bottom - 1) & 0xFF)});
 
   command(0x2C);
   gpio_put(PIN_DC, true);  // set data flag, true - data mode
   gpio_put(PIN_CS, false); // Select the display
   std::size_t count = (rect.right - rect.left) * (rect.bottom - rect.top);
   for (std::size_t i = 0; i < count; ++i) {
-    std::uint8_t msb = (color >> 8) & 0xFF;
-    std::uint8_t lsb = color & 0xFF;
-    spi_write_blocking(SPI_PORT, &msb, 1);
-    spi_write_blocking(SPI_PORT, &lsb, 1);
+    spi_write16_blocking(SPI_PORT, &color, 1);
   }
   gpio_put(PIN_CS, true); // Deselect the display
 }
 
-static void command_read(std::uint8_t cmd, std::uint8_t *data,
+static void command_read(std::uint16_t cmd, std::uint16_t *data,
                          std::size_t size) {
   command(cmd);
   gpio_put(PIN_CS, false); // Select the display
   gpio_put(PIN_DC, true);  // set data flag, true - data mode
-  spi_read_blocking(SPI_PORT, 0, data, size);
+  spi_read16_blocking(SPI_PORT, 0, data, size);
   gpio_put(PIN_CS, true); // Deselect the display
 }
 
 template <std::size_t N>
-static void command_read(std::uint8_t cmd, std::uint8_t (&data)[N]) {
+static void command_read(std::uint16_t cmd, std::uint16_t (&data)[N]) {
   command_read(cmd, data, N);
 }
 
@@ -119,46 +116,6 @@ void PWM_SetValue(uint16_t duty) {
   pwm_set_enabled(slice_num, true);
 }
 void LCD_SetBackLight(uint16_t value) { PWM_SetValue(value); }
-/*******************************************************************************
-function:
-                Write register address and data
-*******************************************************************************/
-void LCD_WriteReg(uint8_t Reg) {
-  DEV_Digital_Write(LCD_DC_PIN, 0);
-  DEV_Digital_Write(LCD_CS_PIN, 0);
-  SPI4W_Write_Byte(Reg);
-  DEV_Digital_Write(LCD_CS_PIN, 1);
-}
-
-void LCD_WriteData(uint16_t Data) {
-  if (LCD_2_8 == id) {
-    DEV_Digital_Write(LCD_DC_PIN, 1);
-    DEV_Digital_Write(LCD_CS_PIN, 0);
-    SPI4W_Write_Byte((uint8_t)Data);
-    DEV_Digital_Write(LCD_CS_PIN, 1);
-  } else {
-    DEV_Digital_Write(LCD_DC_PIN, 1);
-    DEV_Digital_Write(LCD_CS_PIN, 0);
-    SPI4W_Write_Byte(Data >> 8);
-    SPI4W_Write_Byte(Data & 0XFF);
-    DEV_Digital_Write(LCD_CS_PIN, 1);
-  }
-}
-
-/*******************************************************************************
-function:
-                Write register data
-*******************************************************************************/
-static void LCD_Write_AllData(uint16_t Data, uint32_t DataLen) {
-  uint32_t i;
-  DEV_Digital_Write(LCD_DC_PIN, 1);
-  DEV_Digital_Write(LCD_CS_PIN, 0);
-  for (i = 0; i < DataLen; i++) {
-    SPI4W_Write_Byte(Data >> 8);
-    SPI4W_Write_Byte(Data & 0XFF);
-  }
-  DEV_Digital_Write(LCD_CS_PIN, 1);
-}
 
 /*******************************************************************************
 function:
@@ -371,7 +328,7 @@ parameter:
 void LCD_SetPointlColor(POINT Xpoint, POINT Ypoint, COLOR Color) {
   if ((Xpoint <= sLCD_DIS.LCD_Dis_Column) &&
       (Ypoint <= sLCD_DIS.LCD_Dis_Page)) {
-    command_fill_color(Color, {Xpoint, Ypoint, Xpoint + 1, Ypoint + 1});
+    command_fill_color(Color, {Xpoint, Ypoint, static_cast<std::uint16_t>(Xpoint + 1), static_cast<std::uint16_t>(Ypoint + 1)});
   }
 }
 

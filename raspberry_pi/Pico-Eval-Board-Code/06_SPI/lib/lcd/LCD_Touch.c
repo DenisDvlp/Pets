@@ -180,13 +180,12 @@ static uint16_t TP_Read_ADC(uint8_t CMD)
     SPI4W_Write_Byte(CMD);
     Driver_Delay_us(200);
 
-    //	dont write 0xff, it will block xpt2046
-    //Data = SPI4W_Read_Byte(0Xff);
-    Data = SPI4W_Read_Byte(0X00);
-    Data <<= 8; //7bit
-    Data |= SPI4W_Read_Byte(0X00);
-    //Data = SPI4W_Read_Byte(0Xff);
-    Data >>= 3; //5bit
+    uint16_t x1  = SPI4W_Read_Byte();
+    //uint16_t x2  = SPI4W_Read_Byte();
+    Data = x1 >> 8;
+    Data == Data ? Data : x1;
+    if(CMD == 0xd0)
+    printf("TP_Read_ADC: CMD=0x%02X, x1=0x%04X, Data=0x%04X\n", CMD, x1, Data);
     DEV_Digital_Write(TP_CS_PIN, 1);
     return Data;
 }

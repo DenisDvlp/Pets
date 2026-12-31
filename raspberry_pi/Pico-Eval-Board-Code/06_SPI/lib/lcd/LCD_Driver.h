@@ -81,9 +81,6 @@ extern "C" {
 void LCD_Init(LCD_SCAN_DIR LCD_ScanDir, uint16_t LCD_BLval);
 void LCD_SetGramScanWay(LCD_SCAN_DIR Scan_dir);
 
-void LCD_WriteReg(uint8_t Reg);
-void LCD_WriteData(uint16_t Data);
-
 void LCD_SetWindow(COLOR Color, POINT Xstart, POINT Ystart, POINT Xend, POINT Yend);
 void LCD_SetPointlColor(POINT Xpoint, POINT Ypoint, COLOR Color);
 void LCD_SetArealColor(POINT Xstart, POINT Ystart, POINT Xend, POINT Yend, COLOR Color);
