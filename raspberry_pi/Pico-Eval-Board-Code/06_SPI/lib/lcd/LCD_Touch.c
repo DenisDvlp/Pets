@@ -172,20 +172,13 @@ parameter:
 *******************************************************************************/
 static uint16_t TP_Read_ADC(uint8_t CMD)
 {
-    uint16_t Data = 0;
-
     //A cycle of at least 400ns.
     DEV_Digital_Write(TP_CS_PIN, 0);
 
     SPI4W_Write_Byte(CMD);
     Driver_Delay_us(200);
 
-    uint16_t x1  = SPI4W_Read_Byte();
-    //uint16_t x2  = SPI4W_Read_Byte();
-    Data = x1 >> 8;
-    Data == Data ? Data : x1;
-    if(CMD == 0xd0)
-    printf("TP_Read_ADC: CMD=0x%02X, x1=0x%04X, Data=0x%04X\n", CMD, x1, Data);
+    const uint16_t Data = SPI4W_Read_Byte() >> 3;
     DEV_Digital_Write(TP_CS_PIN, 1);
     return Data;
 }
@@ -887,7 +880,7 @@ void TP_DrawBoard(void)
             //Determine whether the law is legal
             sTP_Draw.Ypoint < sLCD_DIS.LCD_Dis_Page)
         {
-            spi_init(SPI_PORT, TP_LCD_SPI_BAUDRATE);
+            spi_set_baudrate(SPI_PORT, TP_LCD_SPI_BAUDRATE);
 
             if (sLCD_DIS.LCD_Dis_Column > sLCD_DIS.LCD_Dis_Page)
             {
@@ -1006,7 +999,7 @@ void TP_DrawBoard(void)
                 }
             }
             //}
-            spi_init(SPI_PORT, TP_LCD_SPI_BAUDRATE);
+            spi_set_baudrate(SPI_PORT, TP_LCD_SPI_BAUDRATE);
         }
     }
     SPI4W_Write_Byte(0xFF);
